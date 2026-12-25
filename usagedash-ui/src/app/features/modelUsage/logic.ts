@@ -127,9 +127,21 @@ export interface ModelSuggestion {
   providers: string[];
 }
 
+/** Major and minor version in a model id, e.g. [5, 6] for "claude-opus-5-6"; long numbers are dates or sizes. */
+const modelVersion = (name: string): [number, number] => {
+  const [, major, minor] = /(?:^|\D)(\d{1,2})(?:[.-](\d{1,2}))?(?!\d)/.exec(name) ?? [];
+  return [Number(major ?? 0), Number(minor ?? 0)];
+};
+
+const newestFirst = (a: string, b: string): number => {
+  const [majorA, minorA] = modelVersion(a);
+  const [majorB, minorB] = modelVersion(b);
+  return majorB - majorA || minorB - minorA;
+};
+
 /**
  * Quick-add suggestions from the model ids credentials serve: one per normalized id that no
- * existing group covers, the ones most providers serve first.
+ * existing group covers, newest version first, then the ones most providers serve.
  */
 export const buildModelSuggestions = (
   served: readonly { provider: string; models: readonly string[] }[],
@@ -150,6 +162,9 @@ export const buildModelSuggestions = (
     }
   }
   return [...byName.values()]
-    .sort((a, b) => b.providers.length - a.providers.length || a.name.localeCompare(b.name))
+    .sort(
+      (a, b) =>
+        newestFirst(a.name, b.name) || b.providers.length - a.providers.length || a.name.localeCompare(b.name)
+    )
     .slice(0, limit);
 };

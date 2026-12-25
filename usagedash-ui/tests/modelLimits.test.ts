@@ -173,3 +173,18 @@ describe('model limits helpers', () => {
     expect(buildModelSuggestions([{ provider: 'Codex', models: ['gpt-5'] }], [{ name: 'gpt-5', models: ['azure-gpt-5'] }])).toEqual([]);
   });
 });
+
+test('suggests the newest models first, so old ones never crowd them out', () => {
+  const models = [
+    'claude-3-5-haiku-20241022', 'claude-3-7-sonnet-20250219', 'claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2',
+    'claude-haiku-4-5-20251001', 'claude-haiku-5-5', 'claude-opus-4-1-20250805', 'claude-opus-4-20250514',
+    'claude-opus-4-5-20251101', 'claude-opus-4-6', 'claude-opus-4-7', 'claude-opus-4-8', 'claude-opus-5',
+    'claude-opus-5-5', 'claude-opus-5-6', 'claude-sonnet-5', 'claude-sonnet-5-5', 'claude-sonnet-5-6',
+  ];
+  const names = buildModelSuggestions([{ provider: 'Claude Code', models }], []).map((s) => s.name);
+  expect(names.slice(0, 5)).toEqual([
+    'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5',
+  ]);
+  expect(names).toHaveLength(12);
+  expect(names.some((name) => name.includes('claude-3'))).toBe(false);
+});
