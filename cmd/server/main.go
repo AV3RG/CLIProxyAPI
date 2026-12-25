@@ -27,7 +27,9 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/homeplugins"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/managementasset"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/modelusage"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/quotahistory"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/redisqueue"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/safemode"
@@ -647,6 +649,22 @@ func run() (exitStatus int) {
 	} else {
 		cfg.AuthDir = resolvedAuthDir
 	}
+	if errLoadUsage := modelusage.Default().Load(filepath.Join(cfg.AuthDir, ".model-usage.dat")); errLoadUsage != nil {
+		log.Warnf("failed to load model usage state: %v", errLoadUsage)
+	}
+	defer func() {
+		if errFlush := modelusage.Default().Close(); errFlush != nil {
+			log.Warnf("failed to save model usage state: %v", errFlush)
+		}
+	}()
+	if errLoadQuota := quotahistory.Default().Load(filepath.Join(cfg.AuthDir, ".quota-history.dat")); errLoadQuota != nil {
+		log.Warnf("failed to load quota history: %v", errLoadQuota)
+	}
+	defer func() {
+		if errFlush := quotahistory.Default().Close(); errFlush != nil {
+			log.Warnf("failed to save quota history: %v", errFlush)
+		}
+	}()
 	githubauth.SetToken(cfg.GitHubToken)
 	managementasset.SetCurrentConfig(cfg)
 

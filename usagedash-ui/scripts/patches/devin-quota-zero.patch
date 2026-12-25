@@ -1,0 +1,26 @@
+diff --git a/services/api/devinQuota.ts b/services/api/devinQuota.ts
+index 0a010aa..6f0725c 100644
+--- a/services/api/devinQuota.ts
++++ b/services/api/devinQuota.ts
+@@ -44,12 +44,15 @@ export function readDevinQuotaResponse(
+   }
+   const status = asRecord(asRecord(asRecord(payload).userStatus).planStatus);
+   const planInfo = asRecord(status.planInfo);
+-  const windows: DevinQuotaWindow[] = (['daily', 'weekly'] as const).map((id) => ({
+-    id,
+-    remainingPercent: parsePercent(status[`${id}QuotaRemainingPercent`]),
+-    resetAtMs: parseUnixSeconds(status[`${id}QuotaResetAtUnix`]),
+-    periodHours: id === 'daily' ? 24 : 168,
+-  }));
++  const windows: DevinQuotaWindow[] = (['daily', 'weekly'] as const).map((id) => {
++    const percentKey = `${id}QuotaRemainingPercent`;
++    const resetAtMs = parseUnixSeconds(status[`${id}QuotaResetAtUnix`]);
++    // Devin omits protobuf zero values. The reset confirms that the quota window exists.
++    const remainingPercent = !Object.hasOwn(status, percentKey) && resetAtMs !== null
++      ? 0
++      : parsePercent(status[percentKey]);
++    return { id, remainingPercent, resetAtMs, periodHours: id === 'daily' ? 24 : 168 };
++  });
+   return {
+     windows,
+     observedAtMs: windows.some(

@@ -1,0 +1,303 @@
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  min-height: 100%;
+}
+.collapsed {
+  --sidebar-w: 72px;
+}
+
+.sidebar {
+  position: sticky;
+  z-index: 25;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px 20px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  padding-left: 8px;
+  margin-bottom: 18px;
+}
+.brandName {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+.navGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 35px;
+  padding: 0 11px;
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.navItem svg {
+  flex: none;
+  color: var(--text-2);
+}
+.navItem:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.navItemActive,
+.navItemActive:hover {
+  background: var(--raised-hover);
+  color: var(--text);
+  font-weight: 500;
+}
+.navItemActive svg {
+  color: var(--text);
+}
+.navLabel {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.navBadge {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.collapsed .navItem {
+  justify-content: center;
+  padding: 0;
+}
+.collapsed .brand {
+  justify-content: center;
+  padding-left: 0;
+}
+
+.collapse {
+  position: absolute;
+  top: 66%;
+  right: -14px;
+  width: 24px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.collapse:hover {
+  color: var(--text);
+  background: var(--raised);
+}
+
+.main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 20px 40px 0;
+  height: 54px;
+  pointer-events: none;
+}
+.topbar > * {
+  pointer-events: auto;
+}
+.content {
+  padding: 10px 46px 48px 48px;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .shell {
+    --sidebar-w: 72px;
+  }
+  .navLabel,
+  .navBadge,
+  .brandName {
+    display: none;
+  }
+  .navItem {
+    justify-content: center;
+    padding: 0;
+  }
+  .content {
+    padding: 10px 16px 40px;
+  }
+  .collapse {
+    display: none;
+  }
+}
+
+.topbarBrand,
+.tabbar,
+.sheetScrim {
+  display: none;
+}
+.topbarActions {
+  display: flex;
+  gap: 6px;
+}
+
+/* Phones: no sidebar. A real top bar, a bottom tab bar, and every page behind More. */
+@media (max-width: 720px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    display: none;
+  }
+  .topbar {
+    height: auto;
+    justify-content: space-between;
+    align-items: center;
+    padding: calc(env(safe-area-inset-top) + 8px) 12px 8px 16px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    pointer-events: auto;
+  }
+  .topbarBrand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .topbarBrand .brandName {
+    display: inline;
+    font-size: 16px;
+  }
+  .topbarActions {
+    gap: 2px;
+  }
+  .content {
+    padding: 16px 16px calc(var(--tabbar-h) + 24px);
+  }
+
+  .tabbar {
+    position: fixed;
+    z-index: 45;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 6px 6px calc(env(safe-area-inset-bottom) + 6px);
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+  }
+  .tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 50px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tab span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tabActive {
+    color: var(--text);
+  }
+
+  .sheetScrim {
+    display: block;
+    position: fixed;
+    z-index: 40;
+    inset: 0;
+    background: var(--scrim);
+    animation: fade 0.15s ease-out;
+  }
+  .sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 78vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 12px calc(var(--tabbar-h) + 14px);
+    border-radius: 18px 18px 0 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border-strong);
+    animation: rise 0.2s ease-out;
+  }
+  .sheetGroup {
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border-radius: var(--radius-lg);
+    background: var(--raised);
+  }
+  .sheetItem {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 16px;
+  }
+  .sheetItem svg {
+    flex: none;
+    color: var(--text-2);
+  }
+  .sheetLabel {
+    flex: 1;
+  }
+  .sheetBadge {
+    color: var(--muted);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sheetItemActive {
+    background: var(--raised-hover);
+    font-weight: 500;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
