@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/quotahistory"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
@@ -39,5 +42,26 @@ func TestRecordQuotaHistoryUsesWeeklyReadings(t *testing.T) {
 	if len(got) != 2 || len(got["claude.json"]) != 1 || got["claude.json"][0].R != 93 ||
 		len(got["codex.json"]) != 1 || got["codex.json"][0].R != 75 || got["codex.json"][0].T != now.UnixMilli() {
 		t.Fatalf("unexpected history %v", got)
+	}
+}
+
+// A completed request must reach the shared history with no panel involved.
+func TestQuotaHistoryRecorderSavesCompletedRequests(t *testing.T) {
+	const file = "claude-recorder-test.json"
+	manager := auth.NewManager(nil, nil, nil)
+	if _, err := manager.Register(context.Background(), &auth.Auth{ID: file, FileName: file, Provider: "claude", Status: auth.StatusActive}); err != nil {
+		t.Fatal(err)
+	}
+	server := &Server{handlers: &handlers.BaseAPIHandler{AuthManager: manager}}
+	stop := server.startQuotaHistoryRecorder()
+
+	ctx := logging.WithResponseHeadersHolder(context.Background())
+	logging.SetResponseHeaders(ctx, http.Header{"Anthropic-Ratelimit-Unified-7d-Utilization": {"0.42"}})
+	manager.MarkResult(ctx, auth.Result{AuthID: file, Provider: "claude", Model: "claude-test", Success: true})
+	stop()
+
+	got := quotahistory.Default().Snapshot()[file]
+	if len(got) != 1 || got[0].R != 58 {
+		t.Fatalf("history = %v, want one sample with 58%% left", got)
 	}
 }
