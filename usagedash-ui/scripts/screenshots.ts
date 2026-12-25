@@ -69,7 +69,7 @@ files.forEach((file, i) => {
   history[file.name] = samples;
 });
 
-const browser = await chromium.launch({ args: ['--no-sandbox'] });
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL });
 const shoot = async (route: string, file: string, theme: string, opts: { full?: boolean; click?: string; width?: number; height?: number } = {}) => {
   const ctx = await browser.newContext({ viewport: { width: opts.width ?? 1600, height: opts.height ?? 1078 }, deviceScaleFactor: 1.25 });
   await ctx.addInitScript(([t, h]) => { localStorage.setItem('prox-theme', t); localStorage.setItem('prox-quota-history-v1', h); }, [theme, JSON.stringify(history)]);
@@ -80,6 +80,8 @@ const shoot = async (route: string, file: string, theme: string, opts: { full?: 
     if (url.pathname === '/demo.html') return r.fulfill({ body: html, contentType: 'text/html' });
     const p = url.pathname.replace(/^\/v\d+\/management/, '');
     const json = (body: string, status = 200) => r.fulfill({ status, body, contentType: 'application/json' });
+    // Reject keyless requests, or the panel signs itself in and skips the login form.
+    if (p === '/config' && !req.headers().authorization) return json('{"error":"missing management key"}', 401);
     if (p === '/config') return json(JSON.stringify({ access: { 'api-keys': ['demo-key'] } }));
     if (p === '/credentials') return json(JSON.stringify({ files, observed_at: new Date().toISOString() }));
     if (p.endsWith('/api-call')) {
