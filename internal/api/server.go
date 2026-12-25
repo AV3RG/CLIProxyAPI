@@ -333,6 +333,9 @@ func (s *Server) Start() error {
 		return fmt.Errorf("failed to start HTTP server: server not initialized")
 	}
 
+	stopQuotaHistory := s.startQuotaHistoryRecorder()
+	defer stopQuotaHistory()
+
 	addr := s.server.Addr
 	listener, errListen := net.Listen("tcp", addr)
 	if errListen != nil {

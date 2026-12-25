@@ -113,3 +113,33 @@ func TestCloseAndLoadRoundTrip(t *testing.T) {
 		t.Fatalf("reloaded %v", got)
 	}
 }
+
+func TestRecordSkipsRepeatsAndStaleReadings(t *testing.T) {
+	now := base.Add(time.Hour)
+	s := newTestStore(&now)
+	for _, step := range []struct {
+		after time.Duration
+		r     float64
+	}{
+		{0, 90},
+		{time.Minute, 90},       // unchanged too soon
+		{2 * time.Minute, 88},   // used
+		{3 * time.Minute, 90},   // late response with an older reading
+		{4 * time.Minute, 88},   // back to the real value, unchanged too soon
+		{time.Minute, 70},       // older than the last sample
+		{17 * time.Minute, 88},  // unchanged long enough
+		{18 * time.Minute, 100}, // refill
+	} {
+		s.Record("a", Sample{T: ms(base.Add(step.after)), R: step.r})
+	}
+	want := []Sample{{ms(base), 90}, {ms(base.Add(2 * time.Minute)), 88}, {ms(base.Add(17 * time.Minute)), 88}, {ms(base.Add(18 * time.Minute)), 100}}
+	got := s.Snapshot()["a"]
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+}

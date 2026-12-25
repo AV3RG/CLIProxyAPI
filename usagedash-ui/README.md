@@ -10,4 +10,5 @@ Build with Bun 1.5+: `bun install --frozen-lockfile && bun run build`, then copy
 to `static/management.html` next to the server. Set `management.disable-auto-update-panel: true`,
 or the server replaces it with the upstream panel.
 
-Quota history is recorded only while the panel is open in a browser.
+The server records Claude and Codex quota history from the rate limit headers on normal traffic, so
+the chart fills in without a browser open. Other providers are recorded only while the panel is open.

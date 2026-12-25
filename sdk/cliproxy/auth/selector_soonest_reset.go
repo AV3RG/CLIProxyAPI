@@ -116,17 +116,36 @@ type weeklyQuota struct {
 type quotaWindow struct {
 	reset time.Time
 	full  bool
+	// usedPercent is meaningful only when measured is true.
+	usedPercent float64
+	measured    bool
+}
+
+// WeeklyQuotaRemaining reports the percentage left in the auth's weekly window as of
+// auth.Quota.ObservedAt. It is false when no weekly reading has been observed.
+func WeeklyQuotaRemaining(auth *Auth) (float64, bool) {
+	if auth == nil {
+		return 0, false
+	}
+	weekly, _ := quotaWindowsOf(auth)
+	if !weekly.measured {
+		return 0, false
+	}
+	return min(max(100-weekly.usedPercent, 0), 100), true
+}
+
+func quotaWindowsOf(auth *Auth) (weekly, short quotaWindow) {
+	switch strings.ToLower(strings.TrimSpace(auth.Provider)) {
+	case "claude":
+		return claudeQuotaWindow(auth.Quota.Signals, "7d"), claudeQuotaWindow(auth.Quota.Signals, "5h")
+	case "codex":
+		return codexQuotaWindows(auth.Quota)
+	}
+	return weekly, short
 }
 
 func weeklyQuotaOf(auth *Auth, now time.Time) weeklyQuota {
-	var weekly, short quotaWindow
-	switch strings.ToLower(strings.TrimSpace(auth.Provider)) {
-	case "claude":
-		weekly = claudeQuotaWindow(auth.Quota.Signals, "7d")
-		short = claudeQuotaWindow(auth.Quota.Signals, "5h")
-	case "codex":
-		weekly, short = codexQuotaWindows(auth.Quota)
-	}
+	weekly, short := quotaWindowsOf(auth)
 	var quota weeklyQuota
 	if weekly.reset.After(now) {
 		quota.reset = weekly.reset
@@ -140,10 +159,12 @@ func weeklyQuotaOf(auth *Auth, now time.Time) weeklyQuota {
 
 func claudeQuotaWindow(signals map[string]string, window string) quotaWindow {
 	prefix := "Anthropic-Ratelimit-Unified-" + window + "-"
-	used, _ := strconv.ParseFloat(signals[prefix+"Utilization"], 64)
+	used, errUsed := strconv.ParseFloat(signals[prefix+"Utilization"], 64)
 	return quotaWindow{
-		reset: unixSignal(signals[prefix+"Reset"]),
-		full:  used >= 1 || strings.EqualFold(signals[prefix+"Status"], "rejected"),
+		reset:       unixSignal(signals[prefix+"Reset"]),
+		full:        used >= 1 || strings.EqualFold(signals[prefix+"Status"], "rejected"),
+		usedPercent: used * 100,
+		measured:    errUsed == nil,
 	}
 }
 
@@ -160,8 +181,9 @@ func codexQuotaWindows(quota QuotaState) (weekly, short quotaWindow) {
 				window.reset = quota.ObservedAt.Add(time.Duration(seconds) * time.Second)
 			}
 		}
-		used, _ := strconv.ParseFloat(quota.Signals[prefix+"Used-Percent"], 64)
+		used, errUsed := strconv.ParseFloat(quota.Signals[prefix+"Used-Percent"], 64)
 		window.full = used >= 100
+		window.usedPercent, window.measured = used, errUsed == nil
 		minutes, _ := strconv.ParseInt(quota.Signals[prefix+"Window-Minutes"], 10, 64)
 		if minutes >= codexWeeklyWindowMinutes {
 			weekly = window

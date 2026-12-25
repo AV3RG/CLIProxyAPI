@@ -1,5 +1,5 @@
-// Package quotahistory keeps the quota samples the management panel records,
-// so every browser draws burn rates and run-out projections from one shared
+// Package quotahistory keeps the quota samples recorded by the server and the
+// management panel, so every browser draws burn rates and run-out projections from one shared
 // history instead of its own local copy.
 package quotahistory
 
@@ -32,6 +32,12 @@ const (
 	// duplicateGap collapses repeated equal readings taken within this gap.
 	duplicateGap = time.Minute
 	flushDelay   = 5 * time.Second
+	// unchangedGap spaces out Record samples while a reading stays the same.
+	unchangedGap = 15 * time.Minute
+	// minRise is the smallest increase Record treats as a refill. A slow response
+	// carries the reading from when it started, so a small rise is usually stale;
+	// keeping it would make the next sample count the same usage twice.
+	minRise = 5
 )
 
 // Sample is one reading of a quota window: Unix milliseconds and remaining percent (0..100).
@@ -94,6 +100,24 @@ func (s *Store) Merge(in History) History {
 		s.scheduleFlushLocked()
 	}
 	return s.snapshotLocked()
+}
+
+// Record adds one server-side reading unless it is older than the last sample,
+// repeats it too soon, or looks like a stale response.
+func (s *Store) Record(key string, sample Sample) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if samples := s.series[key]; len(samples) > 0 {
+		last := samples[len(samples)-1]
+		if sample.T <= last.T ||
+			(sample.R > last.R && sample.R-last.R < minRise) ||
+			(sample.R == last.R && sample.T-last.T < unchangedGap.Milliseconds()) {
+			return
+		}
+	}
+	if s.mergeLocked(History{key: {sample}}) {
+		s.scheduleFlushLocked()
+	}
 }
 
 // Snapshot returns a copy of the history with expired samples removed.
