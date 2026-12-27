@@ -164,3 +164,52 @@ func TestSoonestResetSelectorConcurrentPicks(t *testing.T) {
 		t.Fatalf("unknown credential probed %d times, want 1", counts["b"])
 	}
 }
+
+func TestSoonestResetSelectorFableWindow(t *testing.T) {
+	now := time.Now()
+	const fable, opus = "claude-fable-5-2", "claude-opus-5-5"
+	day := 24 * time.Hour
+	withFable := func(auth *Auth, reset time.Duration, used string, modelScoped bool) *Auth {
+		signals := map[string]string{
+			"Anthropic-Ratelimit-Unified-7d_oi-Reset":       fmt.Sprint(now.Add(reset).Unix()),
+			"Anthropic-Ratelimit-Unified-7d_oi-Utilization": used,
+		}
+		if modelScoped {
+			auth.ModelStates = map[string]*ModelState{fable: {Status: StatusActive, Quota: QuotaState{ObservedAt: now, Signals: signals}}}
+			return auth
+		}
+		for key, value := range signals {
+			auth.Quota.Signals[key] = value
+		}
+		return auth
+	}
+	account := func(id string, reset time.Duration, used string) *Auth {
+		return claudeResetAuth(id, now, reset, used, "0.1")
+	}
+
+	tests := []struct {
+		name  string
+		model string
+		auths []*Auth
+		want  string
+	}{
+		{"fable reset decides", fable, []*Auth{withFable(account("a", day, "0.1"), 5*day, "0.1", true), withFable(account("b", 3*day, "0.1"), 2*day, "0.1", true)}, "b"},
+		{"other models ignore it", opus, []*Auth{withFable(account("a", day, "0.1"), 5*day, "1.0", false), withFable(account("b", 3*day, "0.1"), 2*day, "0.1", false)}, "a"},
+		{"fable exhausted is last", fable, []*Auth{withFable(account("a", day, "0.1"), day, "1.0", true), account("b", 3*day, "0.1")}, "b"},
+		{"credential snapshot is used", fable, []*Auth{withFable(account("a", day, "0.1"), day, "1.0", false), account("b", 3*day, "0.1")}, "b"},
+		{"shared week exhausted is last", fable, []*Auth{withFable(account("a", day, "1.0"), day, "0.1", true), account("b", 3*day, "0.1")}, "b"},
+		{"elapsed fable window falls back", fable, []*Auth{withFable(account("a", day, "0.1"), -day, "1.0", true), account("b", 3*day, "0.1")}, "a"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			selector := &SoonestResetSelector{now: func() time.Time { return now }}
+			picked, err := selector.Pick(context.Background(), "claude", tt.model, cliproxyexecutor.Options{}, tt.auths)
+			if err != nil {
+				t.Fatalf("Pick() error = %v", err)
+			}
+			if picked.ID != tt.want {
+				t.Fatalf("picked %s, want %s", picked.ID, tt.want)
+			}
+		})
+	}
+}

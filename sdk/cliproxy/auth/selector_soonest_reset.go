@@ -24,6 +24,8 @@ const soonestResetProbeInterval = 10 * time.Minute
 //  2. Otherwise the earliest known weekly reset wins.
 //  3. Credentials with an unknown reset follow, then those with an exhausted window.
 //
+// Fable requests are ranked by Claude's separate weekly Fable window when it is known.
+//
 // Ties and pools without quota data fall back to round-robin.
 type SoonestResetSelector struct {
 	roundRobin RoundRobinSelector
@@ -47,7 +49,7 @@ func (s *SoonestResetSelector) Pick(ctx context.Context, provider, model string,
 		return nil, err
 	}
 	available = preferCodexWebsocketAuths(ctx, provider, available)
-	return s.roundRobin.Pick(ctx, provider, model, opts, s.preferred(available, now))
+	return s.roundRobin.Pick(ctx, provider, model, opts, s.preferred(available, model, now))
 }
 
 // ForgetAuth drops probe state for a removed credential.
@@ -58,11 +60,11 @@ func (s *SoonestResetSelector) ForgetAuth(authID string) {
 }
 
 // preferred narrows available to the best-ranked candidates, preserving input order.
-func (s *SoonestResetSelector) preferred(available []*Auth, now time.Time) []*Auth {
+func (s *SoonestResetSelector) preferred(available []*Auth, model string, now time.Time) []*Auth {
 	var soonest, unknown, exhausted []*Auth
 	var soonestReset time.Time
 	for _, auth := range available {
-		quota := weeklyQuotaOf(auth, now)
+		quota := weeklyQuotaOf(auth, model, now)
 		switch {
 		case quota.exhausted:
 			exhausted = append(exhausted, auth)
@@ -144,17 +146,39 @@ func quotaWindowsOf(auth *Auth) (weekly, short quotaWindow) {
 	return weekly, short
 }
 
-func weeklyQuotaOf(auth *Auth, now time.Time) weeklyQuota {
+func weeklyQuotaOf(auth *Auth, model string, now time.Time) weeklyQuota {
 	weekly, short := quotaWindowsOf(auth)
+	sharedFull := weekly.full && weekly.reset.After(now)
+	if fable := fableQuotaWindow(auth, model, now); !fable.reset.IsZero() {
+		weekly = fable
+	}
 	var quota weeklyQuota
 	if weekly.reset.After(now) {
 		quota.reset = weekly.reset
 		quota.exhausted = weekly.full
 	}
-	if short.full && short.reset.After(now) {
+	if sharedFull || (short.full && short.reset.After(now)) {
 		quota.exhausted = true
 	}
 	return quota
+}
+
+// fableQuotaWindow returns Claude's separate weekly Fable window ("7d_oi") when model is a
+// Fable model and the window has a known future reset. Only some responses carry it, so the
+// model's own snapshot is read before the credential-wide one.
+func fableQuotaWindow(auth *Auth, model string, now time.Time) quotaWindow {
+	if !strings.EqualFold(strings.TrimSpace(auth.Provider), "claude") || !strings.Contains(strings.ToLower(model), "fable") {
+		return quotaWindow{}
+	}
+	if state := existingModelState(auth, model); state != nil {
+		if window := claudeQuotaWindow(state.Quota.Signals, "7d_oi"); window.reset.After(now) {
+			return window
+		}
+	}
+	if window := claudeQuotaWindow(auth.Quota.Signals, "7d_oi"); window.reset.After(now) {
+		return window
+	}
+	return quotaWindow{}
 }
 
 func claudeQuotaWindow(signals map[string]string, window string) quotaWindow {
